@@ -65,3 +65,55 @@ HAL 可提供配对 allocate/deallocate、lock/unlock、log 和 queue_capacity�
 ## 声明式应用运行时
 
 新生成文件使用 IR v3 / SDK ABI 2，需重新编译 SDK。`lvp_ui_tick` 同时驱动声明式时钟、定时器、快照与渲染；`lvp_ui_action(view,"right")` 将平台输入映射到 XML 声明的命令，`lvp_command_number(model,"send",2)` 可调用数值参数动作。协议层仅更新 Model 或发送命令，不能持有 LVGL 对象。生成字库需链接并在 UI 创建前调用生成的 `lvp_register_project_fonts`。完整语义、预算和边界见 [声明式规范](declarative.md)。
+
+## 固件内置 XML 引擎
+
+启用 `LVP_SOURCE_ENGINE=ON` 后，默认使用原生 C 后端。设备读取 `plus.project.json`、页面 XML、模型 XML 和可选的 JSONL，直接构造 SDK schema。更改这些文件后重新加载即可更新界面。注册声明、按标签处理元素的方式参考了 [LVGL v9.3.0 的 C 引擎](https://github.com/lvgl/lvgl/blob/v9.3.0/src/others/xml/lv_xml.c)。Plus 的语法、属性表、组件展开和表达式编译器由本项目实现。
+
+### 构建与接入
+
+以下命令从仓库根目录执行，使用项目原有的 LVGL 9.5.0 checkout。构建固件库本身只需要 C 工具链、CMake、Expat 和 cJSON。可将 BSP 的目标平台 Expat 通过 CMake 包提供给构建系统，也可以像下例一样从源码静态链接。
+
+```sh
+git clone --depth 1 --branch R_2_11_0 https://github.com/libexpat/libexpat.git .deps/expat
+git clone --depth 1 --branch v1.7.19 https://github.com/DaveGamble/cJSON.git .deps/cjson
+cmake -S . -B build/source -DLVP_SOURCE_ENGINE=ON -DLVP_SOURCE_BACKEND=native \
+  -DLVP_EXPAT_DIR="$PWD/.deps/expat/expat" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/source --target lvp_runner lvp_source_reader_test lvp_source_bench -j
+build/source/lvp_runner --manifest examples/vehicle/plus.project.json \
+  --ui examples/vehicle/dashboard.xml --model examples/vehicle/model.xml \
+  --replay examples/vehicle/drive.jsonl --at 3000 --out build/source/vehicle.ppm
+ctest --test-dir build/source -R '^source-' --output-on-failure
+```
+
+固件链接 `LVGLPlus::source` 和已有渲染适配器。BSP 可用 `lvp_source_load_readers` 对接 Flash、SD 卡或文件系统。每个读取回调向给定缓冲区写入数据，返回读入字节数，EOF 返回 0，I/O 失败返回 -1。XML 直接读入 Expat 的 2 KiB 输入缓冲区；元素和属性暂存在分块分配的工作区内，模型和页面分别编译、释放。加载完毕后仅保留 schema、模型和回放所需状态。已有内存字符串的应用也可以调用 `lvp_source_load`；该入口会复制传入的回放字符串。
+
+使用 `lvp_source_context` 创建 UI。主循环依次调用 `lvp_source_advance` 和 `lvp_ui_tick`。reader 模式按行解析 JSONL 并保留下一帧，单行最大 64 KiB；回放 reader 的生命周期覆盖整个回放。后续行的格式或读盘错误由 advance 返回。文件替换时先创建新 source 和 UI，再释放旧 UI 和 source，此时应预算两个界面短暂共存所需的内存。文件传输沿用设备已有的更新通道。
+
+### 原生语法范围
+
+| 功能 | 支持范围 |
+| --- | --- |
+| 页面与控件 | 多页面、样式、导航，panel、text、button、bar、slider、arc、switch、image。最高 512 个展开后的节点。 |
+| 组件 | 命名组件、单层 use、参数和默认值。属性可用完整的 `${param}` 占位符。 |
+| 模型 | number、integer、boolean、string、enum，计算信号、算术、比较、括号和短路逻辑运算，目标赋值命令和按钮事件。 |
+| 绑定和回放 | 信号绑定、文本格式、slider/switch 双向更新，JSONL 帧时间、信号时间戳和质量。 |
+| 高级工程 | 含 clock、action、collection、repeat、slot 或高级图形指令的工程目前使用 `-DLVP_SOURCE_BACKEND=quickjs`。该后端需 QuickJS-NG v0.10.1 checkout 于 `.deps/quickjs` 和已安装的 pnpm 依赖，仍支持 energy-console。 |
+
+### 加载性能与内存
+
+Apple M5 Pro、Release、固定版本 Expat 2.11.0 和 cJSON 1.7.19。每组预热 1 次，采样 101 次进程 CPU 时间。输入为内存中的清单、XML，不含 JSONL；加载时间含 schema 构建和模型创建。首帧列单独测量 LVGL 创建 UI 至第一次 tick。文件版另外计入打开、读取和关闭文件的 CPU 时间，使用已预热的宿主文件系统。
+
+| 工程与后端 | 加载 P50 | 加载 P95 | 创建 UI 与首帧 P50 |
+| --- | ---: | ---: | ---: |
+| vehicle，原生 C | 90 µs | 179 µs | 541 µs |
+| vehicle，QuickJS | 6,799 µs | 9,612 µs | 472 µs |
+| vehicle，原生文件 reader | 108 µs | 155 µs | 425 µs |
+| 512 节点，原生 C | 392 µs | 460 µs | 16,977 µs |
+| 512 节点，QuickJS | 40,775 µs | 43,512 µs | 16,570 µs |
+
+512 节点负载使用 vehicle 的模型和尺寸，页面包含 511 个引用同一样式的 text。大页面的主要开销已转移到创建 LVGL 对象和绘制。运行 `lvp_source_bench manifest ui.xml model.xml` 可测量自己的项目；加 `--files` 可测量原生文件入口。
+
+单独的 Clang ASan 构建用分配钩子记录一次 vehicle 加载期间新增的活动堆字节。内存输入的原生峰值 39,331 B，加载返回后保留 30,043 B；文件 reader 峰值 48,950 B。QuickJS 内存输入峰值 779,272 B。这些数字不含栈、预读输入、LVGL 对象、显示缓冲和板端 BSP。当前宿主渲染器在 800×480 下另有约 1.56 MiB 像素和绘制缓冲。
+
+原生与 WASM runner 在 vehicle 的 3000 ms 回放点校验了信号、节点树和像素。Cortex-M4/newlib 验证覆盖静态库与最小 ELF 链接；部署时 BSP 需要提供内存分配和 Expat 所用随机源等系统服务。板端加载延迟、总 RAM 和实际显示仍待真机测量。
