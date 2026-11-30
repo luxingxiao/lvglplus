@@ -9,7 +9,9 @@ Use Beads as the shared project task system. Local plans, scratch files, and per
 
 ## First Step
 
-Run:
+LVGL Plus repository override: run `pnpm beads:start` before any task work. It synchronizes the shared native Dolt remote, exports the bv snapshot and includes `bd prime`. Abort dependent work if it fails. This overrides the generic context-only startup below.
+
+For context refresh after a successful synchronization, run:
 
 ```bash
 bd prime

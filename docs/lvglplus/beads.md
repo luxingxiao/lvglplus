@@ -47,6 +47,8 @@ Agent 不得运行裸 `bv`，避免进入交互 TUI。只有确认验收完成�
 
 ## 已验证
 
-2026-11-30：主 checkout 的 Dolt push/sync、独立临时仓库从同一 GitHub remote bootstrap 恢复、bv robot-triage 读取导出均通过。初始台账包含本次配置任务及五项既有路线图待验收任务。TUI 的交互显示未在无头会话中人工验收；Agent/CI 不自动启动 TUI。
+2026-11-30：主 checkout 的 Dolt push/sync、独立临时仓库从同一 GitHub remote bootstrap 恢复、bv robot-triage 读取导出均通过。初始台账包含本次配置、五项既有路线图待验收任务，以及媒体扩展尚未集成 main 的跟进任务。TUI 的交互显示未在无头会话中人工验收；Agent/CI 不自动启动 TUI。
 
 官方说明：[Beads](https://github.com/steveyegge/beads)、[beads_viewer](https://github.com/Dicklesworthstone/beads_viewer)。
+
+同步命令设置 60 秒超时，失败不进入任务读取/认领步骤。需要代理的网络环境请在本机设置标准 HTTP_PROXY/HTTPS_PROXY，脚本继承环境但不硬编码代理或凭据。
