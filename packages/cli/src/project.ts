@@ -23,7 +23,7 @@ import {
   type ProjectIR,
   type Diagnostic,
   type SourceConfig,
-  type ValueType,
+  validateValue,
 } from "@lvglplus/compiler";
 
 const sourceRoot = path.resolve(
@@ -180,23 +180,7 @@ export async function loadProject(folder: string) {
   };
 }
 export type LoadedProject = Awaited<ReturnType<typeof loadProject>>;
-export function validateValue(
-  type: ValueType,
-  value: unknown,
-  choices?: string[],
-): boolean {
-  if (type === "string")
-    return (
-      typeof value === "string" && new TextEncoder().encode(value).length <= 255
-    );
-  if (type === "boolean")
-    return typeof value === "boolean" || value === 0 || value === 1;
-  if (typeof value !== "number" || !Number.isFinite(value)) return false;
-  if (type === "integer" || type === "enum") {
-    if (!Number.isInteger(value) || Math.abs(value) > 2147483647) return false;
-  }
-  return type !== "enum" || (value >= 0 && value < (choices?.length ?? 0));
-}
+export { validateValue };
 export function validateSources(ir: ProjectIR, sources: SourceConfig) {
   if (
     sources.adapters &&

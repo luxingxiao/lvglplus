@@ -65,3 +65,23 @@ HAL 可提供配对 allocate/deallocate、lock/unlock、log 和 queue_capacity�
 ## 声明式应用运行时
 
 新生成文件使用 IR v3 / SDK ABI 2，需重新编译 SDK。`lvp_ui_tick` 同时驱动声明式时钟、定时器、快照与渲染；`lvp_ui_action(view,"right")` 将平台输入映射到 XML 声明的命令，`lvp_command_number(model,"send",2)` 可调用数值参数动作。协议层仅更新 Model 或发送命令，不能持有 LVGL 对象。生成字库需链接并在 UI 创建前调用生成的 `lvp_register_project_fonts`。完整语义、预算和边界见 [声明式规范](declarative.md)。
+
+## 固件内置 XML 引擎
+
+面向可运行 QuickJS-NG 的设备，首次构建时启用源文件加载。构建机需要项目的 pnpm 依赖、LVGL 和 QuickJS-NG。设备运行时直接读取 UTF-8 源文件，在内存中编译并交给已有 C 模型和 LVGL 渲染器。以下命令从仓库根目录执行。
+
+```sh
+git clone --depth 1 --branch v0.10.1 https://github.com/quickjs-ng/quickjs.git .deps/quickjs
+pnpm install --frozen-lockfile
+pnpm bootstrap
+cmake -S . -B build/source -DLVP_SOURCE_ENGINE=ON
+cmake --build build/source --target lvp_runner -j
+build/source/lvp_runner --manifest examples/vehicle/plus.project.json \
+  --ui examples/vehicle/dashboard.xml --model examples/vehicle/model.xml \
+  --replay examples/vehicle/drive.jsonl --at 3000 --out build/source/vehicle.ppm
+ctest --test-dir build/source -R source-engine --output-on-failure
+```
+
+固件通过 CMake 链接 `LVGLPlus::source` 与渲染器。使用设备已有的文件传输和存储接口写入上述文件。BSP 将三个源文件及可选回放文件读入内存，调用 `lvp_source_load`，用返回对象的 `lvp_source_context` 创建 UI。引擎使用 manifest 的第一个 target。设备主循环按单调递增的项目时间调用 `lvp_source_advance` 和 `lvp_ui_tick`。JSONL 的 atMs 控制每批信号的生效时间。替换文件后重新加载，成功创建新 UI 后再释放旧 UI 和旧 source。更新 XML 或回放数据无需重新编译固件。
+
+QuickJS 的 JS 堆上限为 32 MiB；系统还需为包、模型、显示缓冲和 LVGL 分配内存。加载时会解析整份回放文件。具体板卡可用 RAM、峰值开销和存储传输由 BSP 集成验证。字库及自定义 C 控件沿用目标已有的注册流程。发布启用引擎的固件时随附 QuickJS-NG、saxes 与 xmlchars 的许可证。

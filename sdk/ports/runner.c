@@ -15,17 +15,72 @@ static const char *option(int argc, char **argv, const char *key) {
             return argv[i + 1];
     return NULL;
 }
+#ifdef LVP_SOURCE_ENGINE
+#include "lvglplus_source.h"
+
+static char *read_source(const char *path) {
+    if (!path)
+        return NULL;
+    FILE *fp = fopen(path, "rb");
+    if (!fp) {
+        perror(path);
+        return NULL;
+    }
+    char *data = NULL;
+    long size;
+    if (fseek(fp, 0, SEEK_END) == 0 && (size = ftell(fp)) >= 0 && size <= 8 * 1024 * 1024 &&
+        fseek(fp, 0, SEEK_SET) == 0 && (data = malloc((size_t)size + 1))) {
+        if (fread(data, 1, size, fp) == (size_t)size && !memchr(data, 0, size))
+            data[size] = 0;
+        else {
+            free(data);
+            data = NULL;
+        }
+    }
+    fclose(fp);
+    return data;
+}
+
+static lvp_source *load_files(int argc, char **argv) {
+    const char *replay_path = option(argc, argv, "--replay");
+    char *manifest = read_source(option(argc, argv, "--manifest"));
+    char *ui = read_source(option(argc, argv, "--ui"));
+    char *model = read_source(option(argc, argv, "--model"));
+    char *replay = read_source(replay_path);
+    char error[512] = "Expected readable --manifest, --ui, --model and optional --replay";
+    lvp_source *source = NULL;
+    if (manifest && ui && model && (!replay_path || replay))
+        source = lvp_source_load(manifest, ui, model, replay, NULL, error, sizeof(error));
+    if (!source)
+        fprintf(stderr, "%s\n", error);
+    free(manifest);
+    free(ui);
+    free(model);
+    free(replay);
+    return source;
+}
+#endif
 int main(int argc, char **argv) {
     const char *path = option(argc, argv, "--package"), *output = option(argc, argv, "--out"),
                *updates = option(argc, argv, "--updates"), *at = option(argc, argv, "--at"),
                *tree = option(argc, argv, "--tree");
     const lvp_schema *schema = NULL;
     lvp_package *package = NULL;
-    lvp_context *context;
-    lvp_ui *ui;
+    lvp_context *context = NULL;
+    lvp_ui *ui = NULL;
+    int status = 1;
     uint64_t now = at ? (uint64_t)strtoull(at, NULL, 10) : 0;
     uint32_t i;
-    if (path) {
+#ifdef LVP_SOURCE_ENGINE
+    lvp_source *source = NULL;
+    if (option(argc, argv, "--manifest")) {
+        if (path || !(source = load_files(argc, argv)))
+            return 2;
+        context = lvp_source_context(source);
+        schema = lvp_get_schema(context);
+    } else
+#endif
+        if (path) {
         FILE *f = fopen(path, "rb");
         long size;
         uint8_t *data;
@@ -75,19 +130,21 @@ int main(int argc, char **argv) {
         lvp_register_custom_widgets();
     }
 #endif
-    context = lvp_create(schema, NULL);
+#ifdef LVP_SOURCE_ENGINE
+    if (!source)
+#endif
+        context = lvp_create(schema, NULL);
     if (!context) {
-        lvp_package_free(package);
-        return 1;
+
+        goto cleanup;
     }
     if (updates) {
         FILE *f = fopen(updates, "rb");
         char line[2048];
         if (!f) {
             perror(updates);
-            lvp_destroy(context);
-            lvp_package_free(package);
-            return 1;
+
+            goto cleanup;
         }
         lvp_batch_begin(context);
         while (fgets(line, sizeof(line), f)) {
@@ -97,7 +154,7 @@ int main(int argc, char **argv) {
             if (!value) {
                 fprintf(stderr, "Invalid update\n");
                 fclose(f);
-                return 1;
+                goto cleanup;
             }
             *value++ = 0;
             q = strchr(value, '\t');
@@ -107,7 +164,7 @@ int main(int argc, char **argv) {
             if (index < 0 || !value || !q) {
                 fprintf(stderr, "Invalid update\n");
                 fclose(f);
-                return 1;
+                goto cleanup;
             }
             if (schema->signals[index].type == LVP_STRING)
                 result = lvp_set_string(context, (uint32_t)index, value, now, (lvp_quality)atoi(q));
@@ -117,7 +174,7 @@ int main(int argc, char **argv) {
             if (result != LVP_OK) {
                 fprintf(stderr, "Rejected update %s: %d\n", name, result);
                 fclose(f);
-                return 1;
+                goto cleanup;
             }
         }
         fclose(f);
@@ -125,10 +182,13 @@ int main(int argc, char **argv) {
     }
     ui = lvp_ui_create(context);
     if (!ui) {
-        lvp_destroy(context);
-        lvp_package_free(package);
-        return 1;
+
+        goto cleanup;
     }
+#ifdef LVP_SOURCE_ENGINE
+    if (source && lvp_source_advance(source, 0) != LVP_OK)
+        goto cleanup;
+#endif
     lvp_ui_tick(ui, 0);
     {
         const char *steps = option(argc, argv, "--steps");
@@ -137,10 +197,9 @@ int main(int argc, char **argv) {
             char line[512];
             uint64_t previous = 0;
             if (!file) {
-                lvp_ui_destroy(ui);
-                lvp_destroy(context);
-                lvp_package_free(package);
-                return 2;
+
+                status = 2;
+                goto cleanup;
             }
             while (fgets(line, sizeof(line), file)) {
                 char *value = strchr(line, '\t');
@@ -152,6 +211,10 @@ int main(int argc, char **argv) {
                         char *end;
                         unsigned long long at = strtoull(value, &end, 10);
                         if (value[0] >= '0' && value[0] <= '9' && !*end && at >= previous) {
+#ifdef LVP_SOURCE_ENGINE
+                            if (source && lvp_source_advance(source, at) != LVP_OK)
+                                goto cleanup;
+#endif
                             lvp_ui_tick(ui, (uint64_t)at);
                             previous = (uint64_t)at;
                             ok = 1;
@@ -178,10 +241,9 @@ int main(int argc, char **argv) {
                 if (!ok) {
                     fprintf(stderr, "Invalid or failed deterministic step\n");
                     fclose(file);
-                    lvp_ui_destroy(ui);
-                    lvp_destroy(context);
-                    lvp_package_free(package);
-                    return 2;
+
+                    status = 2;
+                    goto cleanup;
                 }
             }
             fclose(file);
@@ -189,6 +251,10 @@ int main(int argc, char **argv) {
                 now = previous;
         }
     }
+#ifdef LVP_SOURCE_ENGINE
+    if (source && lvp_source_advance(source, now) != LVP_OK)
+        goto cleanup;
+#endif
     lvp_ui_tick(ui, now);
     if (output) {
         FILE *f = fopen(output, "wb");
@@ -196,7 +262,7 @@ int main(int argc, char **argv) {
         size_t p, total = (size_t)schema->width * schema->height;
         if (!f) {
             perror(output);
-            return 1;
+            goto cleanup;
         }
         fprintf(f, "P6\n%u %u\n255\n", schema->width, schema->height);
         for (p = 0; p < total; p++) {
@@ -208,7 +274,7 @@ int main(int argc, char **argv) {
     if (tree) {
         FILE *f = fopen(tree, "wb");
         if (!f)
-            return 1;
+            goto cleanup;
         for (i = 0; i < schema->node_count; i++) {
             int32_t x, y, w, h;
             lvp_ui_bounds(ui, i, &x, &y, &w, &h);
@@ -220,9 +286,18 @@ int main(int argc, char **argv) {
         const lvp_value *v = lvp_get(context, i);
         printf("%s\t%.12g\t%u\t%s\n", schema->signals[i].name, v->number, v->quality, v->text);
     }
+    status = 0;
+cleanup:
     lvp_ui_destroy(ui);
-    lvp_destroy(context);
-    lvp_package_free(package);
+#ifdef LVP_SOURCE_ENGINE
+    if (source)
+        lvp_source_destroy(source);
+    else
+#endif
+    {
+        lvp_destroy(context);
+        lvp_package_free(package);
+    }
     lv_deinit();
-    return 0;
+    return status;
 }
