@@ -17,7 +17,7 @@
 | --- | --- |
 | XML / AI Coding / 版本管理 | 独立语言，源位置诊断，CLI 与 MCP；不读取 Pro 工程 |
 | 实时预览 | C/WASM；重建视图并保留兼容 Model，错误保留有效画面 |
-| 固件内置 XML 引擎 | 可选 QuickJS-NG 引擎，直接加载 manifest、页面和模型 XML、JSONL。同一原生程序已渲染两套项目。引擎自身的 WASM、交叉编译、板端 RAM 和真机验收待完成。见 [设备接入](embedding.md#固件内置-xml-引擎)。 |
+| 固件内置 XML 引擎 | 默认纯 C 解析基础控件、组件、信号与 JSONL。vehicle 已通过原生/WASM 对照，Cortex-M4 最小 ELF 已链接；高级声明式语法保留 QuickJS 后端。板端内存、加载耗时和真实屏幕待验收。见 [接入与性能数据](embedding.md#固件内置-xml-引擎)。 |
 | C 生产代码 | 静态 schema + SDK；无需 XML/二进制解析器 |
 | 可复用组件 | 参数、默认值、slot、显式填充和模板编辑 |
 | MVVM / 数据接入 | 类型/派生值/命令/双向/质量；数据适配器不操作 LVGL |

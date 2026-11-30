@@ -41,22 +41,53 @@ static char *read_source(const char *path) {
     return data;
 }
 
-static lvp_source *load_files(int argc, char **argv) {
+#ifdef LVP_SOURCE_NATIVE
+#include "lvglplus_source_native.h"
+static int file_read(void *user, char *buf, size_t cap) {
+    FILE *f = user;
+    size_t n = fread(buf, 1, cap, f);
+    return ferror(f) ? -1 : (int)n;
+}
+static lvp_source_reader open_reader(const char *path) {
+    FILE *file = path ? fopen(path, "rb") : NULL;
+    if (path && !file)
+        perror(path);
+    return (lvp_source_reader){file, file ? file_read : NULL};
+}
+#endif
+static lvp_source *load_files(int argc, char **argv, FILE **replay_stream) {
     const char *replay_path = option(argc, argv, "--replay");
     char *manifest = read_source(option(argc, argv, "--manifest"));
+    char error[512] = "Expected readable --manifest, --ui, --model and optional --replay";
+    lvp_source *source = NULL;
+#ifdef LVP_SOURCE_NATIVE
+    lvp_source_reader ui = open_reader(option(argc, argv, "--ui"));
+    lvp_source_reader model = open_reader(option(argc, argv, "--model"));
+    lvp_source_reader replay = open_reader(replay_path);
+    if (manifest && ui.read && model.read && (!replay_path || replay.read))
+        source = lvp_source_load_readers(manifest, ui, model, replay, NULL, error, sizeof(error));
+    if (ui.user)
+        fclose(ui.user);
+    if (model.user)
+        fclose(model.user);
+    if (source)
+        *replay_stream = replay.user;
+    else if (replay.user)
+        fclose(replay.user);
+#else
+    (void)replay_stream;
     char *ui = read_source(option(argc, argv, "--ui"));
     char *model = read_source(option(argc, argv, "--model"));
     char *replay = read_source(replay_path);
-    char error[512] = "Expected readable --manifest, --ui, --model and optional --replay";
-    lvp_source *source = NULL;
     if (manifest && ui && model && (!replay_path || replay))
         source = lvp_source_load(manifest, ui, model, replay, NULL, error, sizeof(error));
-    if (!source)
-        fprintf(stderr, "%s\n", error);
-    free(manifest);
     free(ui);
     free(model);
     free(replay);
+#endif
+    if (!source)
+        fprintf(stderr, "%s\n", error);
+    free(manifest);
     return source;
 }
 #endif
@@ -72,9 +103,10 @@ int main(int argc, char **argv) {
     uint64_t now = at ? (uint64_t)strtoull(at, NULL, 10) : 0;
     uint32_t i;
 #ifdef LVP_SOURCE_ENGINE
+    FILE *replay_stream = NULL;
     lvp_source *source = NULL;
     if (option(argc, argv, "--manifest")) {
-        if (path || !(source = load_files(argc, argv)))
+        if (path || !(source = load_files(argc, argv, &replay_stream)))
             return 2;
         context = lvp_source_context(source);
         schema = lvp_get_schema(context);
@@ -290,6 +322,8 @@ int main(int argc, char **argv) {
 cleanup:
     lvp_ui_destroy(ui);
 #ifdef LVP_SOURCE_ENGINE
+    if (replay_stream)
+        fclose(replay_stream);
     if (source)
         lvp_source_destroy(source);
     else

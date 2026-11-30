@@ -10,6 +10,8 @@ LVGL Plus source is Apache-2.0. Dependencies are not relicensed by this reposito
 | [React](https://github.com/facebook/react) | MIT | Studio |
 | [Vite](https://github.com/vitejs/vite) | MIT | Studio build tool |
 | [Monaco Editor](https://github.com/microsoft/monaco-editor) | MIT | Local XML editor and worker |
+| [Expat](https://github.com/libexpat/libexpat) | MIT | Native device XML parsing |
+| [cJSON v1.7.19](https://github.com/DaveGamble/cJSON/tree/v1.7.19) | MIT | Native manifest and JSONL parsing |
 | [QuickJS-NG v0.10.1](https://github.com/quickjs-ng/quickjs/tree/v0.10.1) | MIT | Optional on-device XML engine |
 | xmlchars | MIT | XML character tables included in the source engine |
 | [saxes](https://github.com/lddubeau/saxes) | ISC | XML parsing |
