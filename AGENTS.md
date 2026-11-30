@@ -86,3 +86,13 @@ bd prime                # Refresh Beads context
 
 **Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
 <!-- END BEADS CODEX SETUP -->
+
+## Required Beads synchronization before work
+
+- Before investigation, planning or edits, run `pnpm beads:start` from the repository. This synchronizes native Dolt state with the same Git origin, refreshes the viewer JSONL, loads context and prints ready work and bv triage. Initialization of this integration is the only bootstrap exception.
+- If synchronization fails (including offline or unresolved conflicts), stop dependent work and report the failure; never claim a stale task or force push task history. Resolve the conflict or obtain an explicit offline-work instruction.
+- Use `bd show <id>` then `bd update <id> --claim` before implementation. Record decisions, dependencies, verification, blockers and PR links on the task. Close only after its acceptance criteria are met.
+- After task writes and before handoff run `pnpm beads:sync`; commit the refreshed `.beads/issues.jsonl` with relevant code/config changes through a PR. This request explicitly authorizes routine Beads pull/push synchronization; it does not authorize merging code PRs.
+- Humans use `pnpm beads:view` for beads_viewer. Agents use `pnpm beads:triage` or `bv --robot-*`, never bare interactive `bv`.
+- All linked worktrees use the primary checkout task database through `scripts/beads.mjs`; run direct issue commands using `bd -C <primary-checkout> ...`. Do not initialize one task database per worktree.
+- Durable project tasks live in Beads; docs/lvglplus/roadmap.md remains the capability/verification reference, not a second task queue.

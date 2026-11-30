@@ -73,3 +73,5 @@
 
 sync:
     remote: "git+https://github.com/luxingxiao/lvglplus.git"
+export:
+    auto: true

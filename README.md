@@ -127,3 +127,7 @@ The detailed technical documents currently use Simplified Chinese.
 | [LVGL Pro research](docs/lvglpro/README.md) | Historical research, not a Plus compatibility specification |
 
 Project-authored code is licensed under the [Apache License 2.0](LICENSE). Third-party dependencies retain their own licenses; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Contributions to features, tests, and device ports are welcome through the [contribution guide](CONTRIBUTING.md).
+
+## Project task management
+
+Use [Beads and beads_viewer](docs/lvglplus/beads.md). Before Agent work run `pnpm beads:start`; before handoff run `pnpm beads:sync`. Tasks and full Dolt history use this same GitHub repository. Humans can open the task board with `pnpm beads:view`.

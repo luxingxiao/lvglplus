@@ -28,6 +28,15 @@
       {
         "hooks": [
           {
+            "type": "command",
+            "command": "node scripts/beads.mjs sync",
+            "statusMessage": "Synchronizing shared Beads tasks"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
             "command": "bd codex-hook SessionStart",
             "statusMessage": "Loading Beads context",
             "type": "command"
@@ -37,6 +46,15 @@
       }
     ],
     "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node scripts/beads.mjs sync",
+            "statusMessage": "Synchronizing shared Beads tasks"
+          }
+        ]
+      },
       {
         "hooks": [
           {

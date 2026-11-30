@@ -79,3 +79,11 @@ bd create "Try out Beads"
 ---
 
 *Beads: Issue tracking that moves at the speed of thought* ⚡
+
+## LVGL Plus workflow
+
+Use `pnpm beads:start` before every Agent task and `pnpm beads:sync` before handoff.
+The native Dolt remote is the same GitHub repository (`refs/dolt/data`).
+`.beads/issues.jsonl` is a viewer export, not the authoritative database backup.
+Humans: `pnpm beads:view`; Agents: `pnpm beads:triage`.
+See [the project guide](../docs/lvglplus/beads.md) and AGENTS.md for mandatory rules.

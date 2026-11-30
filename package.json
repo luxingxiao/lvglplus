@@ -29,7 +29,12 @@
     "desktop": "pnpm --filter @lvglplus/desktop start",
     "desktop:pack": "pnpm --filter @lvglplus/desktop dist",
     "test:declarative": "node tests/declarative-parity.mjs",
-    "test:energy": "node tests/energy-console-parity.mjs"
+    "test:energy": "node tests/energy-console-parity.mjs",
+    "beads:start": "node scripts/beads.mjs start",
+    "beads:sync": "node scripts/beads.mjs sync",
+    "beads:export": "node scripts/beads.mjs export",
+    "beads:view": "node scripts/beads.mjs view",
+    "beads:triage": "node scripts/beads.mjs triage"
   },
   "devDependencies": {
     "@types/node": "24.10.0",

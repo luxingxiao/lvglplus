@@ -4,6 +4,10 @@
       {
         "hooks": [
           {
+            "type": "command",
+            "command": "node scripts/beads.mjs sync"
+          },
+          {
             "command": "bd prime --hook-json",
             "type": "command"
           }

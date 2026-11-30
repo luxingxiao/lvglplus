@@ -125,3 +125,7 @@ Linux 的真实 `vcan` 集成测试为 `tests/test_socketcan.py`。它与可移�
 | [LVGL Pro 调研](docs/lvglpro/README.md) | 前期研究资料，不是 Plus 的兼容规范 |
 
 自有代码：[Apache License 2.0](LICENSE)。第三方依赖保持各自许可证，见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。欢迎通过 [贡献指南](CONTRIBUTING.md) 提交功能、测试与设备移植。
+
+## 项目任务管理
+
+使用 [Beads 与 beads_viewer](docs/lvglplus/beads.md) 管理任务。Agent 开工前运行 `pnpm beads:start`，交接前运行 `pnpm beads:sync`；任务及完整 Dolt 历史使用同一个 GitHub 仓库。人工看板入口：`pnpm beads:view`。

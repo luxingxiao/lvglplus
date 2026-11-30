@@ -12,6 +12,9 @@
     ],
     "sessionStart": [
       {
+        "command": "node scripts/beads.mjs sync"
+      },
+      {
         "command": "bd cursor-hook sessionStart"
       }
     ]
