@@ -1,0 +1,23 @@
+{
+  "hooks": {
+    "postToolUse": [
+      {
+        "command": "bd cursor-hook postToolUse"
+      }
+    ],
+    "preCompact": [
+      {
+        "command": "bd cursor-hook preCompact"
+      }
+    ],
+    "sessionStart": [
+      {
+        "command": "node scripts/beads.mjs sync"
+      },
+      {
+        "command": "bd cursor-hook sessionStart"
+      }
+    ]
+  },
+  "version": 1
+}

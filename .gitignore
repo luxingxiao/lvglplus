@@ -20,3 +20,10 @@ __pycache__/
 
 # Private application validation; never publish application sources or assets.
 .local-validation/
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
