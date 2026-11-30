@@ -190,7 +190,7 @@ static lvp_source *load(const char *manifest, const char *ui, const char *model,
                         lvp_source_reader ui_reader, lvp_source_reader model_reader,
                         lvp_source_reader replay_reader, const lvp_hal *hal, char *error, size_t capacity) {
     builder *b = calloc(1, sizeof(*b));
-    lvp_source *s = calloc(1, sizeof(*s));
+    lvp_source *volatile s = calloc(1, sizeof(*s));
     if (error && capacity)
         snprintf(error, capacity, "invalid source inputs or insufficient memory");
     if (!b || !s || !manifest || (!ui && !ui_reader.read) || (!model && !model_reader.read)) {
