@@ -34,7 +34,8 @@ int main(void) {
     const char *manifest =
         "{\"formatVersion\":1,\"lvglVersion\":\"9.5.0\",\"targets\":[{\"width\":24,\"height\":32}]}";
     const char *ui =
-        "<dashboard version='1'><page id='home'><text text='A &amp; B 界面'/></page></dashboard>";
+        "<dashboard version='1'><page id='home'><panel bg='#000000' bgEnd='#334455' gradientDirection='vertical' clip='true'>"
+        "<text text='A &amp; B 界面'/></panel></page></dashboard>";
     const char *model = "<model version='1'><signal name='n' type='integer'/></model>";
     const char *records = "\r\n{\"atMs\":0,\"values\":{\"n\":1}}\r\n{\"atMs\":5,\"values\":{\"n\":2},"
                           "\"qualities\":{\"n\":\"stale\"},\"timestamps\":{\"n\":4}}";
