@@ -16,7 +16,7 @@ def main():
     parser.add_argument("renderer")
     args = parser.parse_args()
     schemas = {path.stem: json.loads(path.read_text()) for path in args.schemas.glob("*.json")}
-    catalog = json.loads(Path("examples/a2ui/catalog.json").read_text())
+    catalog = json.loads(Path("examples/a2ui/catalog-cards.json").read_text())
     registry = Registry()
     for schema in schemas.values():
         if "$id" in schema:
@@ -29,11 +29,18 @@ def main():
     def check(name, instance):
         Draft202012Validator(schemas[name], registry=registry).validate(instance)
 
-    agent = [sys.executable, "examples/a2ui/agent.py"]
+    agent = [sys.executable, "examples/a2ui/agent.py", "--catalog", "cards"]
     initial = subprocess.check_output(agent, input=b"")
     packet = json.loads(subprocess.check_output([args.renderer, "--tap", "apply"], input=initial))
     reply = subprocess.check_output(agent, input=json.dumps(packet).encode() + b"\n").splitlines()[-1]
+    check("catalog_definition", json.loads(Path("examples/a2ui/catalog.json").read_text()))
     check("catalog_definition", catalog)
+    check("agent_to_renderer", {"version": "1.0", "createSurface": {
+        "surfaceId": "weather", "catalogId": catalog["catalogId"], "components": [
+            {"id": "root", "component": "Column", "style": "body", "children": ["icon", "level"]},
+            {"id": "icon", "component": "Image", "asset": "sun"},
+            {"id": "level", "component": "Slider", "min": 10, "max": 90, "value": {"@path": "/n"}}
+        ]}})
     check("agent_to_renderer", json.loads(initial))
     check("agent_to_renderer", json.loads(reply))
     check("renderer_to_agent", packet["message"])

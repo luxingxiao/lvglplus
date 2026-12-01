@@ -11,8 +11,48 @@ Agent 在上位机或服务端运行。设备固件通过 C99 模块 `LVGLPlus::
 | 布局更新 | `updateComponents` 按 ID 整体替换对应组件。前向引用补齐后才挂载新树。错误、循环或挂载失败时当前界面仍可操作。 |
 | 数据模型 | `updateDataModel` 采用绝对 JSON Pointer，支持转义、嵌套对象、已有数组、替换和 null 删除。仅更新数据时保留 LVGL 对象。Text 绑定字符串，Slider 绑定整数。 |
 | 回传 | `action.event.context` 支持标量和绝对路径绑定。可用 `sendDataModel` 附带当前完整模型；校验失败且能识别 surface 时回传 `error`，供 Agent 修正。 |
-| 预算 | 每条入站信封最多 16 KiB，每个会话最多 64 个组件，树深最多 25 层，路径最多 127 字节，单个显示字符串最多 255 字节。组件集合和模型各有 32 KiB 序列化上限。峰值 RAM 还包含 JSON 树、替换期间的新旧视图、LVGL 和 BSP 缓冲。 |
+| v1 预算 | 每条入站信封最多 16 KiB，每个会话最多 64 个组件，树深最多 25 层，路径最多 127 字节，单个显示字符串最多 255 字节。组件集合和模型各有 32 KiB 序列化上限。峰值 RAM 还包含 JSON 树、替换期间的新旧视图、LVGL 和 BSP 缓冲。 |
 | 扩展 | 此 Catalog 未实现 Basic Catalog 的全部组件、函数调用、模板列表、多表面合成或 A2A 传输栈。Agent 应先读取设备公布的 Catalog。 |
+
+### 已有应用内的回复卡
+
+设备通过能力握手公布两个 Catalog。已有客户端可继续使用 `urn:lvglplus:a2ui:mcu:1`。需要卡片能力的客户端选择 `urn:lvglplus:a2ui:mcu:2`。协议版本仍为 1.0。示例 Agent 通过串口协商 Catalog，标准输入输出默认使用 v1，可传入 `--catalog cards` 选择 v2。[卡片 Catalog 定义](../../examples/a2ui/catalog-cards.json)
+
+| 卡片需求 | v2 用法 |
+| --- | --- |
+| 亮度下限 | Slider 接受可选整数 `min`、`max`，默认 0 和 100。端点范围 −32767 至 32767，且 min < max。同一路径的 Slider 使用相同范围。路径缺失时控件显示下限，越界数据更新会失败并保留原值。 |
+| 主题和字体 | 组件用 `style` 引用一个固件命名的 XML 样式。在样式中设置尺寸、间距、颜色、圆角或注册字体的名称。设置样式后，布局尺寸由预置样式决定。Button 的文字继承 Button 样式，其 Text 子组件只提供文字或绑定。 |
+| 阅读和操作区 | 给外层 Column 设置固定高度或 100% 高度。正文 Column 用 `height="0" grow="1" scroll="vertical"`，操作按钮放在正文的兄弟节点中。正文 Text 的样式设为 `width="100%"` 以按宽度换行。 |
+| 长回复 | 每个静态 Text 最多 4096 个 UTF-8 字节，可用 `updateComponents` 替换整段。通过路径绑定的字符串仍受核心信号的 255 字节限制。入站帧和 XML 构建缓冲仍有总量限制。 |
+| 天气图标 | `Image.asset` 是宿主认可的资源名。宿主回调解析为本地 PNG 路径，例如 `A:weather/sun.png`。若图标已编入固件，可提前调用 `lvp_ui_register_image("A:weather/sun.png", &sun_icon)`。 |
+
+例如，同一条回复可以用如下组件描述一个天气图标、一段中文正文和一个带业务范围的滑块。
+
+```json
+{"version":"1.0","createSurface":{"catalogId":"urn:lvglplus:a2ui:mcu:2","surfaceId":"weather","dataModel":{"level":30},"components":[
+  {"id":"root","component":"Column","style":"body","children":["icon","forecast","brightness"]},
+  {"id":"icon","component":"Image","asset":"sun"},
+  {"id":"forecast","component":"Text","style":"reading","text":"今天晴，适合出行。"},
+  {"id":"brightness","component":"Slider","min":10,"max":100,"value":{"@path":"/level"}}
+]}}
+```
+
+宿主用 `lvp_a2ui_create_with_resources` 提供一个本地 `<styles>` 元素和图片名查询函数。比如 `body` 定义宽高和纵向滚动，`reading` 指定宽度和字体。使用中文的固件先通过 `lvp_ui_register_font` 注册覆盖所需字形的字库，再将可用样式和资源名告知内容生成端。未知资源、未知样式或渲染失败均保留当前视图。
+
+已有 Brookesia 或 LVGL 页面可以在 `present` 回调中把首次创建的视图挂到自己的 panel。后续替换沿用同一父容器。会话应先于父容器销毁。通过 `lvp_ui_object(view, id)` 借用的控件指针在替换或卸载后失效。
+
+```c
+static int present(void *user, lvp_context *next) {
+    screen *s = user; /* 宿主持有 panel 和初始化为 NULL 的 view */
+    if (next && !s->view) {
+        s->view = lvp_ui_embed(next, s->panel);
+        return s->view != NULL;
+    }
+    return lvp_ui_present(&s->view, next, NULL) == LVP_OK;
+}
+```
+
+[可运行的宿主集成测试](../../tests/c/a2ui_card.c) 同时演示了字体注册、固件图片、局部挂载和更新失败后的视图保留。
 
 ### 在本机运行往返示例
 

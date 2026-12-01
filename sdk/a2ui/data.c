@@ -119,10 +119,10 @@ int a2_apply(const a2_view *view, const cJSON *data, int write) {
         const a2_binding *b = &view->bindings[i];
         const cJSON *v = a2_get(data, b->path);
         if (b->numeric) {
-            ok = !v || (cJSON_IsNumber(v) && isfinite(v->valuedouble) && v->valuedouble >= 0 &&
-                        v->valuedouble <= 100 && floor(v->valuedouble) == v->valuedouble);
+            ok = !v || (cJSON_IsNumber(v) && isfinite(v->valuedouble) && v->valuedouble >= b->min &&
+                        v->valuedouble <= b->max && floor(v->valuedouble) == v->valuedouble);
             if (ok && write)
-                ok = lvp_set_number(ctx, i, v ? v->valuedouble : 0, 0, LVP_VALID) == LVP_OK;
+                ok = lvp_set_number(ctx, i, v ? v->valuedouble : b->min, 0, LVP_VALID) == LVP_OK;
         } else {
             ok = !v || (cJSON_IsString(v) && strlen(v->valuestring) <= LVP_STRING_MAX);
             if (ok && write)

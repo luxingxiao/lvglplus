@@ -75,6 +75,20 @@ int main(void) {
     CHECK(f.mounts == 2 && lvp_get_schema(f.ctx)->node_count == 2);
     CHECK(receive(a, "deleteSurface", "") && !f.ctx);
     CHECK(!receive(a, "updateDataModel", ",\"value\":{}"));
+    const char *range = ",\"components\":[{\"id\":\"root\",\"component\":\"Slider\",\"min\":-20,\"max\":10,"
+                        "\"value\":{\"@path\":\"/n\"}}]";
+    CHECK(receive(a, "createSurface", ",\"catalogId\":\"" LVP_A2UI_CATALOG "\""));
+    CHECK(!receive(a, "updateComponents", range));
+    CHECK(receive(a, "deleteSurface", ""));
+    CHECK(receive(a, "createSurface", ",\"catalogId\":\"" LVP_A2UI_CARD_CATALOG "\""));
+    CHECK(receive(a, "updateComponents", range));
+    CHECK(lvp_get(f.ctx, 0)->number == -20);
+    CHECK(receive(a, "updateDataModel", ",\"path\":\"/n\",\"value\":10"));
+    CHECK(!receive(a, "updateDataModel", ",\"path\":\"/n\",\"value\":11"));
+    CHECK(!receive(a, "updateComponents",
+                   ",\"components\":[{\"id\":\"root\",\"component\":\"Slider\",\"min\":10,\"max\":10,"
+                   "\"value\":{\"@path\":\"/n\"}}]"));
+    CHECK(lvp_get(f.ctx, 0)->number == 10);
     lvp_a2ui_destroy(a);
     return 0;
 }

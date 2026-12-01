@@ -68,6 +68,7 @@ export const properties = new Set([
   "pivotY",
   "clip",
   "bgEnd",
+  "scroll",
   "gradientDirection",
   "lineWidth",
   "dashLength",
@@ -519,6 +520,8 @@ export function compile(input: CompileInput): CompileResult {
         !/^(?:\d+%?|content)$/.test(value)
       )
         error(node, "SIZE", `${key} must be pixels, percent or content`);
+      if (key === "scroll" && !["none", "vertical"].includes(value))
+        error(node, "DIRECTION", "scroll must be none or vertical");
       if (key === "direction" && !["row", "column"].includes(value))
         error(node, "DIRECTION", "direction must be row or column");
       if (

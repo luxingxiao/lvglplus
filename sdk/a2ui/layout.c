@@ -17,13 +17,23 @@ static int event_ok(const cJSON *action) {
             return 0;
     return 1;
 }
-int a2_component_ok(cJSON *c) {
+static int limit(const cJSON *c, const char *key, int fallback) {
+    const cJSON *v = field(c, key);
+    return v ? v->valueint : fallback;
+}
+static int valid_limit(const cJSON *v) {
+    return !v || (cJSON_IsNumber(v) && v->valuedouble == v->valueint && v->valueint >= -32767 &&
+                  v->valueint <= 32767);
+}
+int a2_component_ok(cJSON *c, int cards) {
+    if (field(c, "style") && (!cards || !a2_id(str(c, "style"))))
+        return 0;
     const char *kind = str(c, "component");
     if (!a2_id(str(c, "id")) || !kind)
         return 0;
     if (!strcmp(kind, "Row") || !strcmp(kind, "Column")) {
         cJSON *kids = field(c, "children");
-        if (!a2_fields(c, "id component children") || !cJSON_IsArray(kids) ||
+        if (!a2_fields(c, "id component children style") || !cJSON_IsArray(kids) ||
             cJSON_GetArraySize(kids) > A2_COMPONENTS)
             return 0;
         for (cJSON *k = kids->child; k; k = k->next) {
@@ -37,14 +47,20 @@ int a2_component_ok(cJSON *c) {
     }
     if (!strcmp(kind, "Text")) {
         cJSON *v = field(c, "text");
-        return a2_fields(c, "id component text") &&
-               ((cJSON_IsString(v) && strlen(v->valuestring) <= LVP_STRING_MAX) || binding(v));
+        return a2_fields(c, "id component text style") &&
+               ((cJSON_IsString(v) &&
+                 strlen(v->valuestring) <= (cards ? LVP_A2UI_LITERAL_MAX : LVP_STRING_MAX)) ||
+                binding(v));
     }
     if (!strcmp(kind, "Button"))
-        return a2_fields(c, "id component child action") && a2_id(str(c, "child")) &&
+        return a2_fields(c, "id component child action style") && a2_id(str(c, "child")) &&
                event_ok(field(c, "action"));
     if (!strcmp(kind, "Slider"))
-        return a2_fields(c, "id component value") && binding(field(c, "value"));
+        return a2_fields(c, cards ? "id component value style min max" : "id component value") &&
+               binding(field(c, "value")) && valid_limit(field(c, "min")) && valid_limit(field(c, "max")) &&
+               limit(c, "min", 0) < limit(c, "max", 100);
+    if (cards && !strcmp(kind, "Image"))
+        return a2_fields(c, "id component style asset") && a2_id(str(c, "asset"));
     return 0;
 }
 typedef struct {
@@ -98,6 +114,7 @@ static int escape(buffer *b, const char *p) {
 }
 typedef struct {
     buffer ui, model;
+    const lvp_a2ui *session;
     cJSON *defs;
     a2_view *view;
     const cJSON *seen[A2_COMPONENTS];
@@ -112,12 +129,14 @@ static int visit(compiler *c, const cJSON *node) {
     c->seen[c->seen_count++] = node;
     return 1;
 }
-static int emit_binding(compiler *c, const char *path, int numeric) {
+static int emit_binding(compiler *c, const char *path, int numeric, const cJSON *node) {
     a2_view *v = c->view;
     unsigned i = 0;
     while (i < v->count && strcmp(v->bindings[i].path, path))
         i++;
-    if (i < v->count && v->bindings[i].numeric != numeric)
+    int min = limit(node, "min", 0), max = limit(node, "max", 100);
+    if (i < v->count &&
+        (v->bindings[i].numeric != numeric || v->bindings[i].min != min || v->bindings[i].max != max))
         return 0;
     char name[24];
     snprintf(name, sizeof(name), "s%u", i);
@@ -128,6 +147,8 @@ static int emit_binding(compiler *c, const char *path, int numeric) {
         v->bindings = next;
         strcpy(next[i].path, path);
         next[i].numeric = numeric;
+        next[i].min = min;
+        next[i].max = max;
         v->count++;
         if (!add(&c->model, "<signal name=\"") || !add(&c->model, name) ||
             !add(&c->model, numeric ? "\" type=\"integer\"/>" : "\" type=\"string\"/>"))
@@ -137,6 +158,10 @@ static int emit_binding(compiler *c, const char *path, int numeric) {
                                : "<bind property=\"text\" format=\"%s\" signal=\"") &&
            add(&c->ui, name) && add(&c->ui, "\"/>");
 }
+static int attributes(buffer *ui, const char *id, const char *style) {
+    return add(ui, " id=\"") && add(ui, id) && add(ui, "\"") &&
+           (!style || (add(ui, " style=\"") && add(ui, style) && add(ui, "\"")));
+}
 static int node(compiler *c, const char *id, unsigned depth) {
     cJSON *v = field(c->defs, id);
     if (!v)
@@ -145,10 +170,21 @@ static int node(compiler *c, const char *id, unsigned depth) {
         return -1;
     const char *kind = str(v, "component");
     buffer *ui = &c->ui;
+    const char *style = str(v, "style");
+    if (!strcmp(kind, "Image")) {
+        const lvp_a2ui *s = c->session;
+        const char *path =
+            s->resources.image_path ? s->resources.image_path(s->cfg.user, str(v, "asset")) : NULL;
+        return path && add(ui, "<image") && attributes(ui, id, style) && add(ui, " src=\"") &&
+                       escape(ui, path) && add(ui, "\"/>")
+                   ? 1
+                   : -1;
+    }
     if (!strcmp(kind, "Column") || !strcmp(kind, "Row")) {
-        if (!add(ui, "<panel width=\"100%\" height=\"content\" gap=\"4\" direction=\"") ||
-            !add(ui, !strcmp(kind, "Row") ? "row" : "column") || !add(ui, "\" id=\"") || !add(ui, id) ||
-            !add(ui, "\">"))
+        if (!add(ui, style ? "<panel direction=\""
+                           : "<panel width=\"100%\" height=\"content\" gap=\"4\" direction=\"") ||
+            !add(ui, !strcmp(kind, "Row") ? "row" : "column") || !add(ui, "\"") ||
+            !attributes(ui, id, style) || !add(ui, ">"))
             return -1;
         for (cJSON *k = field(v, "children")->child; k; k = k->next) {
             int r = node(c, k->valuestring, depth + 1);
@@ -158,8 +194,10 @@ static int node(compiler *c, const char *id, unsigned depth) {
         return add(ui, "</panel>") ? 1 : -1;
     }
     if (!strcmp(kind, "Slider")) {
-        return add(ui, "<slider width=\"80%\" min=\"0\" max=\"100\" id=\"") && add(ui, id) &&
-                       add(ui, "\">") && emit_binding(c, str(field(v, "value"), "@path"), 1) &&
+        char range[56];
+        snprintf(range, sizeof(range), " min=\"%d\" max=\"%d\">", limit(v, "min", 0), limit(v, "max", 100));
+        return add(ui, style ? "<slider" : "<slider width=\"80%\"") && attributes(ui, id, style) &&
+                       add(ui, range) && emit_binding(c, str(field(v, "value"), "@path"), 1, v) &&
                        add(ui, "</slider>")
                    ? 1
                    : -1;
@@ -170,7 +208,7 @@ static int node(compiler *c, const char *id, unsigned depth) {
         label = field(c->defs, str(v, "child"));
         if (!label)
             return 0;
-        if (strcmp(str(label, "component"), "Text") || !visit(c, label))
+        if (strcmp(str(label, "component"), "Text") || field(label, "style") || !visit(c, label))
             return -1;
         cJSON *e = cJSON_Duplicate(field(field(v, "action"), "event"), 1);
         if (!e || !cJSON_AddItemToObject(c->view->events, id, e)) {
@@ -180,13 +218,14 @@ static int node(compiler *c, const char *id, unsigned depth) {
         if (!add(&c->model, "<command name=\"") || !add(&c->model, id) || !add(&c->model, "\"/>"))
             return -1;
     }
-    if (!add(ui, button ? "<button height=\"40\" id=\"" : "<text id=\"") || !add(ui, id) || !add(ui, "\""))
+    if (!add(ui, button ? (style ? "<button" : "<button height=\"40\"") : "<text") ||
+        !attributes(ui, id, style))
         return -1;
     cJSON *text = field(label, "text");
     if (cJSON_IsString(text)) {
         if (!add(ui, " text=\"") || !escape(ui, text->valuestring) || !add(ui, "\">"))
             return -1;
-    } else if (!add(ui, ">") || !emit_binding(c, str(text, "@path"), 0))
+    } else if (!add(ui, ">") || !emit_binding(c, str(text, "@path"), 0, NULL))
         return -1;
     if (button && (!add(ui, "<on event=\"click\" command=\"") || !add(ui, id) || !add(ui, "\"/>")))
         return -1;
@@ -198,9 +237,11 @@ void a2_release(a2_view *v) {
     cJSON_Delete(v->events);
     *v = (a2_view){0};
 }
-int a2_build(const lvp_a2ui_config *cfg, cJSON *defs, cJSON *data, a2_view *out, char *err, size_t cap) {
+int a2_build(const lvp_a2ui *session, cJSON *defs, cJSON *data, a2_view *out, char *err, size_t cap) {
     compiler c = {0};
     int result = -1;
+    c.session = session;
+    const lvp_a2ui_config *cfg = &session->cfg;
     c.defs = defs;
     c.view = out;
     char manifest[160];
@@ -208,8 +249,9 @@ int a2_build(const lvp_a2ui_config *cfg, cJSON *defs, cJSON *data, a2_view *out,
              "{\"formatVersion\":1,\"lvglVersion\":\"9.5.0\",\"targets\":[{\"width\":%u,\"height\":%u}]}",
              cfg->width, cfg->height);
     out->events = cJSON_CreateObject();
-    if (!out->events ||
-        !add(&c.ui, "<dashboard version=\"1\"><page id=\"a2-page\" direction=\"column\" padding=\"4\">") ||
+    if (!out->events || !add(&c.ui, "<dashboard version=\"1\">") ||
+        (session->resources.styles_xml && !add(&c.ui, session->resources.styles_xml)) ||
+        !add(&c.ui, "<page id=\"a2-page\" direction=\"column\" padding=\"4\">") ||
         !add(&c.model, "<model version=\"1\">"))
         goto done;
     result = node(&c, "root", 0);

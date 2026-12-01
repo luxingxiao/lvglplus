@@ -9,6 +9,7 @@ import time
 import urllib.request
 
 CATALOG = "urn:lvglplus:a2ui:mcu:1"
+CARD_CATALOG = "urn:lvglplus:a2ui:mcu:2"
 SURFACE = "controls"
 
 
@@ -16,8 +17,8 @@ def envelope(operation, **body):
     return {"version": "1.0", operation: {"surfaceId": SURFACE, **body}}
 
 
-def initial():
-    return [envelope("createSurface", catalogId=CATALOG, sendDataModel=True,
+def initial(catalog_id=CATALOG):
+    return [envelope("createSurface", catalogId=catalog_id, sendDataModel=True,
                      dataModel={"level": 40, "status": "Choose a level"},
                      components=[
                          {"id": "root", "component": "Column", "children": ["status", "level", "apply"]},
@@ -41,16 +42,17 @@ def respond(packet):
 
 class ModelAgent:
     """Use a configured chat-completions endpoint to generate UI and subsequent updates."""
-    def __init__(self, endpoint, model):
+    def __init__(self, endpoint, model, catalog_id=CATALOG):
         self.endpoint, self.model = endpoint, model
-        catalog = Path(__file__).with_name("catalog.json").read_text()
+        filename = "catalog-cards.json" if catalog_id == CARD_CATALOG else "catalog.json"
+        catalog = Path(__file__).with_name(filename).read_text()
         self.history = [{"role": "system", "content": (
             "Generate A2UI 1.0 for one MCU display. Respond with one JSON object containing a "
             "'messages' array of envelopes only. Use createSurface with catalogId "
-            f"{CATALOG}, surfaceId controls, a root component named root, optional dataModel. "
+            f"{catalog_id}, surfaceId controls, a root component named root, optional dataModel. "
             "Use updateComponents to upsert whole components and updateDataModel for changes. "
             "Buttons emit event.name and resolved event.context. Respond to taps with UI updates. "
-            "Use only the supplied catalog. Slider values are integers 0..100. No functions. "
+            "Use only the supplied catalog. Use style and asset names only when the host supplies them. No functions. "
             "Never claim to control physical equipment. Catalog: " + catalog)}]
 
     def turn(self, content):
@@ -75,8 +77,11 @@ def main():
     parser.add_argument("--serial", help="ESP-IDF console port (requires pyserial)")
     parser.add_argument("--baud", type=int, default=115200)
     parser.add_argument("--prompt", help="Generate the UI using A2UI_ENDPOINT and A2UI_MODEL")
+    parser.add_argument("--catalog", choices=["base", "cards"],
+                        help="Select a catalog explicitly. Default: negotiate on serial, base on stdio.")
     args = parser.parse_args()
-    agent = ModelAgent(os.environ["A2UI_ENDPOINT"], os.environ["A2UI_MODEL"]) if args.prompt else None
+    requested = {"base": CATALOG, "cards": CARD_CATALOG}.get(args.catalog)
+    catalog_id = requested or CATALOG
     port = None
     if args.serial:
         import serial
@@ -101,12 +106,24 @@ def main():
                     ready = json.loads(port.readline())
                 except (ValueError, UnicodeError):
                     continue
-                if isinstance(ready, dict) and ready.get("ready") and CATALOG in ready["metadata"]["a2uiRendererCapabilities"]["1.0"]["supportedCatalogIds"]:
+                if isinstance(ready, dict) and ready.get("ready"):
+                    supported = ready["metadata"]["a2uiRendererCapabilities"]["1.0"]["supportedCatalogIds"]
+                    if requested:
+                        if requested not in supported:
+                            raise RuntimeError("Device does not support the requested catalog")
+                        catalog_id = requested
+                    elif CARD_CATALOG in supported:
+                        catalog_id = CARD_CATALOG
+                    elif CATALOG in supported:
+                        catalog_id = CATALOG
+                    else:
+                        continue
                     break
             else:
                 raise RuntimeError("Device did not advertise the MCU catalog")
+        agent = ModelAgent(os.environ["A2UI_ENDPOINT"], os.environ["A2UI_MODEL"], catalog_id) if args.prompt else None
         repairs = 0
-        send(agent.turn(args.prompt) if agent else initial())
+        send(agent.turn(args.prompt) if agent else initial(catalog_id))
         while True:
             line = reader.readline()
             if not line:

@@ -13,7 +13,7 @@ struct lvp_ui {
     lv_display_t *display;
     lv_indev_t *input;
     lv_obj_t **objects, **labels;
-    lv_obj_t *previous_screen;
+    lv_obj_t *previous_screen, *parent, *active_page;
     uint8_t *pixels, *draw_buffer;
     int owns_display, applying;
     int32_t pointer_x, pointer_y;
@@ -36,6 +36,23 @@ static struct {
     const void *font;
 } fonts[16];
 static uint32_t font_count;
+static struct {
+    const char *path;
+    const void *descriptor;
+} images[32];
+static uint32_t image_count;
+lvp_result lvp_ui_register_image(const char *path, const void *descriptor) {
+    if (!path || !*path || !descriptor)
+        return LVP_TYPE;
+    for (uint32_t i = 0; i < image_count; i++)
+        if (!strcmp(images[i].path, path))
+            return LVP_ERROR;
+    if (image_count == sizeof(images) / sizeof(images[0]))
+        return LVP_FULL;
+    images[image_count].path = path;
+    images[image_count++].descriptor = descriptor;
+    return LVP_OK;
+}
 lvp_result lvp_ui_register_widget(const lvp_widget_factory *factory) {
     uint32_t i;
     if (!factory || factory->abi != LVP_WIDGET_ABI || !factory->name || !factory->create)
@@ -407,9 +424,16 @@ static void property(lvp_ui *ui, uint32_t index, const char *name, const char *v
             lv_slider_set_value(obj, n, LV_ANIM_OFF);
         else if (kind == 5)
             lv_arc_set_value(obj, n);
-    } else if (!strcmp(name, "src") && kind == 7)
-        lv_image_set_src(obj, value);
-    else if (kind == 8) {
+    } else if (!strcmp(name, "src") && kind == 7) {
+        const void *source = value;
+        for (uint32_t i = 0; i < image_count; i++)
+            if (!strcmp(images[i].path, value))
+                source = images[i].descriptor;
+        lv_image_set_src(obj, source);
+    } else if (!strcmp(name, "scroll")) {
+        lv_obj_set_flag(obj, LV_OBJ_FLAG_SCROLLABLE, strcmp(value, "none") != 0);
+        lv_obj_set_scroll_dir(obj, !strcmp(value, "vertical") ? LV_DIR_VER : LV_DIR_NONE);
+    } else if (kind == 8) {
         const lvp_widget_factory *f = node_factory(&ui->schema->nodes[index]);
         if (f && f->property)
             f->property(obj, name, value);
@@ -427,7 +451,7 @@ static int make_objects(lvp_ui *ui) {
         lv_obj_t *obj = NULL;
         int min = 0, max = 100;
         if (!parent)
-            obj = lv_obj_create(NULL);
+            obj = lv_obj_create(ui->parent);
         else
             switch (d->kind) {
             case 0:
@@ -472,6 +496,8 @@ static int make_objects(lvp_ui *ui) {
         if (!obj)
             return 0;
         ui->objects[i] = obj;
+        if (!parent && ui->parent)
+            lv_obj_set_size(obj, LV_PCT(100), LV_PCT(100));
         if (d->kind == 0) {
             lv_obj_set_style_border_width(obj, 0, 0);
             lv_obj_set_style_pad_all(obj, 0, 0);
@@ -616,6 +642,27 @@ lvp_ui *lvp_ui_create(lvp_context *ctx) {
     }
     return ui;
 }
+lvp_ui *lvp_ui_embed(lvp_context *ctx, void *parent) {
+    if (!parent)
+        return NULL;
+    lvp_ui *ui = base_ui(ctx);
+    if (!ui)
+        return NULL;
+    ui->parent = parent;
+    ui->display = lv_obj_get_display(parent);
+    if (!make_objects(ui)) {
+        lvp_ui_destroy(ui);
+        return NULL;
+    }
+    return ui;
+}
+void *lvp_ui_object(lvp_ui *ui, const char *id) {
+    if (ui && id)
+        for (uint32_t i = 0; i < ui->schema->node_count; i++)
+            if (ui->schema->nodes[i].id && !strcmp(ui->schema->nodes[i].id, id))
+                return ui->objects[i];
+    return NULL;
+}
 lvp_ui *lvp_ui_attach(lvp_context *ctx, void *display) {
     lvp_ui *ui;
     if (!display)
@@ -734,7 +781,13 @@ lvp_result lvp_ui_navigate(lvp_ui *ui, const char *page) {
         return LVP_NOT_FOUND;
     for (i = 0; i < ui->schema->node_count; i++)
         if (ui->schema->nodes[i].parent < 0 && !strcmp(ui->schema->nodes[i].id, page)) {
-            lv_screen_load(ui->objects[i]);
+            if (ui->parent) {
+                for (uint32_t j = 0; j < ui->schema->node_count; j++)
+                    if (ui->schema->nodes[j].parent < 0)
+                        lv_obj_set_flag(ui->objects[j], LV_OBJ_FLAG_HIDDEN, j != i);
+                ui->active_page = ui->objects[i];
+            } else
+                lv_screen_load(ui->objects[i]);
             return LVP_OK;
         }
     return LVP_NOT_FOUND;
@@ -775,6 +828,8 @@ void lvp_ui_restart_animations(lvp_ui *ui) {
 
 /* Internal two-phase reload helpers live here so production rendering need not link the package loader. */
 lvp_ui *lvp_ui_candidate(lvp_ui *old, lvp_context *context) {
+    if (old && old->parent)
+        return lvp_ui_embed(context, old->parent);
     return old && !old->owns_display ? lvp_ui_attach(context, old->display) : lvp_ui_create(context);
 }
 void lvp_ui_commit_candidate(lvp_ui *old, lvp_ui *next) {
@@ -824,7 +879,8 @@ int32_t lvp_ui_action(lvp_ui *ui, const char *action) {
         return LVP_NOT_FOUND;
     snprintf(key, sizeof(key), "input.%s", action);
     for (i = 0; i < ui->schema->node_count; i++)
-        if (ui->schema->nodes[i].parent < 0 && ui->objects[i] == lv_display_get_screen_active(ui->display)) {
+        if (ui->schema->nodes[i].parent < 0 &&
+            ui->objects[i] == (ui->parent ? ui->active_page : lv_display_get_screen_active(ui->display))) {
             const char *command = node_property(&ui->schema->nodes[i], key);
             return command ? lvp_command(ui->context, command) : LVP_NOT_FOUND;
         }
