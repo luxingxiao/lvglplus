@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+get_filename_component(LVP_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
+set(EXTRA_COMPONENT_DIRS "${LVP_ROOT}/.deps/lvgl")
+set(COMPONENTS main)
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(lvp_a2ui_device)

@@ -230,7 +230,7 @@ static void apply_binding(lvp_context *ctx, uint32_t signal, const lvp_value *va
                 lv_arc_set_value(obj, n);
             else if (ui->schema->nodes[b->node].kind == 8) {
                 const lvp_widget_factory *f = node_factory(&ui->schema->nodes[b->node]);
-                snprintf(text, sizeof(text), "%d", n);
+                snprintf(text, sizeof(text), "%ld", (long)n);
                 if (f && f->property)
                     f->property(obj, "value", text);
             }
@@ -782,6 +782,22 @@ void lvp_ui_commit_candidate(lvp_ui *old, lvp_ui *next) {
         next->previous_screen = old->previous_screen;
         old->previous_screen = NULL;
     }
+}
+
+lvp_result lvp_ui_present(lvp_ui **view, lvp_context *context, void *display) {
+    if (!view)
+        return LVP_TYPE;
+    lvp_ui *next = NULL;
+    if (context) {
+        next = *view ? lvp_ui_candidate(*view, context)
+                     : (display ? lvp_ui_attach(context, display) : lvp_ui_create(context));
+        if (!next)
+            return LVP_ERROR;
+        lvp_ui_commit_candidate(*view, next);
+    }
+    lvp_ui_destroy(*view);
+    *view = next;
+    return LVP_OK;
 }
 
 int32_t lvp_ui_hit_test(lvp_ui *ui, int32_t x, int32_t y) {

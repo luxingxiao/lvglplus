@@ -17,6 +17,7 @@
 | --- | --- |
 | XML / AI Coding / 版本管理 | 独立语言，源位置诊断，CLI 与 MCP；不读取 Pro 工程 |
 | 实时预览 | C/WASM；重建视图并保留兼容 Model，错误保留有效画面 |
+| A2UI 1.0 MCU 客户端 | Agent 可通过专用 Catalog 创建页面、增量更新数据并接收 LVGL 点击和滑块值。原生交互闭环与 WASM 状态测试通过，ESP32-S3 固件和 Cortex-M4 ELF 已构建；实屏、串口和板端内存待验收。见 [A2UI 接入](a2ui.md)。 |
 | 固件内置 XML 引擎 | 默认纯 C 解析基础控件、组件、信号与 JSONL。vehicle 已通过原生/WASM 对照，Cortex-M4 最小 ELF 已链接；高级声明式语法保留 QuickJS 后端。板端内存、加载耗时和真实屏幕待验收。见 [接入与性能数据](embedding.md#固件内置-xml-引擎)。 |
 | C 生产代码 | 静态 schema + SDK；无需 XML/二进制解析器 |
 | 可复用组件 | 参数、默认值、slot、显式填充和模板编辑 |
