@@ -11,7 +11,7 @@ static const char *const properties[] = {
     "x",        "y",          "width",    "height",      "bg",        "color",     "radius", "padding",
     "gap",      "direction",  "align",    "fontSize",    "textAlign", "text",      "min",    "max",
     "value",    "hidden",     "border",   "borderColor", "opacity",   "bgOpacity", "grow",   "src",
-    "navigate", "startAngle", "endAngle", "font",        NULL};
+    "navigate", "startAngle", "endAngle", "font", "bgEnd", "gradientDirection", "clip", NULL};
 static const char *const bindings[] = {"text",       "value",    "checked",   "hidden",  "color",
                                        "quality",    "x",        "y",         "width",   "height",
                                        "rotation",   "scaleX",   "scaleY",    "opacity", "bg",
@@ -61,7 +61,7 @@ static void put_prop(builder *b, lvp_property *props, uint32_t *count, const cha
     int property = lookup(properties, key);
     if (property < 0)
         lvp_xml_reject(b, "unsupported native widget property");
-    if (!strcmp(key, "bg") || !strcmp(key, "color") || !strcmp(key, "borderColor")) {
+    if (!strcmp(key, "bg") || !strcmp(key, "color") || !strcmp(key, "borderColor") || !strcmp(key, "bgEnd")) {
         if (strlen(v) != 7 || *v != '#' || strspn(v + 1, "0123456789abcdefABCDEF") != 6)
             lvp_xml_reject(b, "expected #RRGGBB");
     } else if (!strcmp(key, "width") || !strcmp(key, "height")) {
@@ -77,9 +77,12 @@ static void put_prop(builder *b, lvp_property *props, uint32_t *count, const cha
         if (strncmp(v, "A:", 2) || len < 7 || strcmp(v + len - 4, ".png") || strstr(v, "..") ||
             strspn(v + 2, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-") != len - 2)
             lvp_xml_reject(b, "invalid image path");
-    } else if (!strcmp(key, "hidden")) {
+    } else if (!strcmp(key, "gradientDirection")) {
+        if (strcmp(v, "horizontal") && strcmp(v, "vertical"))
+            lvp_xml_reject(b, "invalid gradient direction");
+    } else if (!strcmp(key, "hidden") || !strcmp(key, "clip")) {
         if (strcmp(v, "true") && strcmp(v, "false"))
-            lvp_xml_reject(b, "invalid visibility");
+            lvp_xml_reject(b, "expected boolean property");
     } else if (!strcmp(key, "direction")) {
         if (strcmp(v, "row") && strcmp(v, "column"))
             lvp_xml_reject(b, "invalid layout direction");
