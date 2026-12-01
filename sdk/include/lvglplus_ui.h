@@ -22,6 +22,9 @@ lvp_result lvp_ui_locale(lvp_ui *ui, const char *locale);
 void lvp_ui_restart_animations(lvp_ui *ui);
 /* LVGL must be initialized before create. Context and schema must outlive UI. */
 lvp_ui *lvp_ui_create(lvp_context *context);
+/* Atomically present a borrowed model, or detach on NULL. display is the BSP LVGL display,
+ * or NULL for the host pixel renderer. Initialize *view to NULL. */
+lvp_result lvp_ui_present(lvp_ui **view, lvp_context *context, void *display);
 void lvp_ui_destroy(lvp_ui *ui);
 void lvp_ui_tick(lvp_ui *ui, uint64_t now_ms);
 const uint8_t *lvp_ui_pixels(const lvp_ui *ui); /* BGRA8888 framebuffer */
