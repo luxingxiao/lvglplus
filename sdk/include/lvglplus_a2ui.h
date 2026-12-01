@@ -6,6 +6,8 @@
 extern "C" {
 #endif
 #define LVP_A2UI_CATALOG "urn:lvglplus:a2ui:mcu:1"
+#define LVP_A2UI_CARD_CATALOG "urn:lvglplus:a2ui:mcu:2"
+#define LVP_A2UI_LITERAL_MAX 4096
 #define LVP_A2UI_MAX_FRAME 16384
 typedef struct lvp_a2ui lvp_a2ui;
 typedef struct {
@@ -20,6 +22,14 @@ typedef struct {
      * All calls are on the UI thread. Do not reenter the session from callbacks. */
     int (*send)(void *user, const char *message, const char *metadata);
 } lvp_a2ui_config;
+/* Trusted firmware resources, borrowed for the session lifetime. styles_xml is an optional
+ * <styles> element in Plus XML. image_path maps a catalog asset ID to a local A:*.png path;
+ * return NULL for unknown assets. Registered LVGL descriptors can back the same paths. */
+typedef struct {
+    const char *styles_xml;
+    const char *(*image_path)(void *user, const char *asset);
+} lvp_a2ui_resources;
+lvp_a2ui *lvp_a2ui_create_with_resources(const lvp_a2ui_config *config, const lvp_a2ui_resources *resources);
 /* Static metadata for transport negotiation. */
 const char *lvp_a2ui_capabilities_metadata(void);
 lvp_a2ui *lvp_a2ui_create(const lvp_a2ui_config *config);

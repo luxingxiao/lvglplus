@@ -37,7 +37,7 @@
 
 节点：panel、text、button、bar、slider、arc、switch、image。Page 编译为顶层 panel。显式 ID 保持稳定；省略时使用结构路径生成，重新排序后可能变化。总计最多 512 个节点、256 个信号。
 
-主要属性：x/y、width/height（像素、百分比、content）、bg/color/borderColor（`#RRGGBB`）、radius/padding/gap、direction（row/column）、align、textAlign、fontSize、text、min/max/value、hidden、opacity、grow、navigate、startAngle/endAngle。基础字号为 14/20/28/40/48，不能据此认为任意 TTF 或中文字体已支持自动转换。
+主要属性：x/y、width/height（像素、百分比、content）、bg/color/borderColor（`#RRGGBB`）、radius/padding/gap、direction（row/column）、align、textAlign、fontSize、text、min/max/value、hidden、opacity、grow、navigate、startAngle/endAngle。容器可设 `scroll="vertical"` 启用纵向滚动，或用 `scroll="none"` 关闭滚动。基础字号为 14/20/28/40/48，不能据此认为任意 TTF 或中文字体已支持自动转换。
 
 Image 的 `src="A:images/logo.png"` 对应工程内 PNG 文件。Studio 按显式引用读取并放入 WASM 虚拟文件系统，单文件最多 2 MiB，总量 8 MiB；设备端需提供对应 LVGL 文件系统路径。原生 runner 从工程根运行。二进制包只含路径，不内嵌图片。
 

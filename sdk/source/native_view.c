@@ -8,10 +8,12 @@
 static const char *const widgets[] = {"panel", "text",   "button", "bar", "slider",
                                       "arc",   "switch", "image",  NULL};
 static const char *const properties[] = {
-    "x",        "y",          "width",    "height",      "bg",        "color",     "radius", "padding",
-    "gap",      "direction",  "align",    "fontSize",    "textAlign", "text",      "min",    "max",
-    "value",    "hidden",     "border",   "borderColor", "opacity",   "bgOpacity", "grow",   "src",
-    "navigate", "startAngle", "endAngle", "font", "bgEnd", "gradientDirection", "clip", NULL};
+    "x",         "y",           "width",    "height",    "bg",    "color",
+    "radius",    "padding",     "gap",      "direction", "align", "fontSize",
+    "textAlign", "text",        "min",      "max",       "value", "hidden",
+    "border",    "borderColor", "opacity",  "bgOpacity", "grow",  "src",
+    "navigate",  "startAngle",  "endAngle", "font",      "bgEnd", "gradientDirection",
+    "clip",      "scroll",      NULL};
 static const char *const bindings[] = {"text",       "value",    "checked",   "hidden",  "color",
                                        "quality",    "x",        "y",         "width",   "height",
                                        "rotation",   "scaleX",   "scaleY",    "opacity", "bg",
@@ -77,6 +79,9 @@ static void put_prop(builder *b, lvp_property *props, uint32_t *count, const cha
         if (strncmp(v, "A:", 2) || len < 7 || strcmp(v + len - 4, ".png") || strstr(v, "..") ||
             strspn(v + 2, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-") != len - 2)
             lvp_xml_reject(b, "invalid image path");
+    } else if (!strcmp(key, "scroll")) {
+        if (strcmp(v, "none") && strcmp(v, "vertical"))
+            lvp_xml_reject(b, "invalid scroll direction");
     } else if (!strcmp(key, "gradientDirection")) {
         if (strcmp(v, "horizontal") && strcmp(v, "vertical"))
             lvp_xml_reject(b, "invalid gradient direction");

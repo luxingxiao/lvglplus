@@ -6,7 +6,8 @@
 #include <stdlib.h>
 #define STATE_LIMIT 32768
 static const char caps[] =
-    "{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"" LVP_A2UI_CATALOG "\"]}}}";
+    "{\"a2uiRendererCapabilities\":{\"1.0\":{\"supportedCatalogIds\":[\"" LVP_A2UI_CATALOG
+    "\",\"" LVP_A2UI_CARD_CATALOG "\"]}}}";
 const char *lvp_a2ui_capabilities_metadata(void) {
     return caps;
 }
@@ -49,7 +50,7 @@ static cJSON *snapshot(lvp_a2ui *a) {
             continue;
         const lvp_value *v = lvp_get(lvp_source_context(a->active.source), i);
         const cJSON *old = a2_get(copy, b->path);
-        if ((old ? old->valuedouble : 0) == v->number)
+        if ((old ? old->valuedouble : b->min) == v->number)
             continue;
         cJSON *number = cJSON_CreateNumber(v->number);
         int ok = number && a2_put(&copy, b->path, number);
@@ -123,12 +124,18 @@ static void clear(lvp_a2ui *a) {
     a->send_model = 0;
 }
 lvp_a2ui *lvp_a2ui_create(const lvp_a2ui_config *cfg) {
+    return lvp_a2ui_create_with_resources(cfg, NULL);
+}
+lvp_a2ui *lvp_a2ui_create_with_resources(const lvp_a2ui_config *cfg, const lvp_a2ui_resources *resources) {
     if (!cfg || !cfg->width || !cfg->height || cfg->width > 4096 || cfg->height > 4096 || !cfg->present ||
         !cfg->send || !cfg->timestamp)
         return NULL;
     lvp_a2ui *a = calloc(1, sizeof(*a));
-    if (a)
+    if (a) {
         a->cfg = *cfg;
+        if (resources)
+            a->resources = *resources;
+    }
     return a;
 }
 void lvp_a2ui_destroy(lvp_a2ui *a) {
@@ -139,13 +146,13 @@ void lvp_a2ui_destroy(lvp_a2ui *a) {
     clear(a);
     free(a);
 }
-static int merge_defs(cJSON *defs, const cJSON *list) {
+static int merge_defs(cJSON *defs, const cJSON *list, int cards) {
     if (!cJSON_IsArray(list) || !list->child || cJSON_GetArraySize(list) > A2_COMPONENTS)
         return 0;
     const char *ids[A2_COMPONENTS];
     unsigned n = 0;
     for (cJSON *c = list->child; c; c = c->next) {
-        if (!a2_component_ok(c))
+        if (!a2_component_ok(c, cards))
             return 0;
         const char *id = str(c, "id");
         if (!strcmp(id, "a2-page"))
@@ -207,18 +214,20 @@ static const char *process(lvp_a2ui *a, cJSON *msg, char *error, size_t cap) {
         return "Unknown operation field";
     cJSON *initial = field(body, "dataModel"), *send = field(body, "sendDataModel"),
           *list = field(body, "components");
-    if (create && (!str(body, "catalogId") || strcmp(str(body, "catalogId"), LVP_A2UI_CATALOG) ||
+    const char *catalog = str(body, "catalogId");
+    int cards = create ? catalog && !strcmp(catalog, LVP_A2UI_CARD_CATALOG) : a->cards;
+    if (create && (!catalog || (!cards && strcmp(catalog, LVP_A2UI_CATALOG)) ||
                    (initial && !cJSON_IsObject(initial)) || (send && !cJSON_IsBool(send))))
         return "Unsupported catalog or invalid surface options";
     cJSON *defs = create ? cJSON_CreateObject() : cJSON_Duplicate(a->components, 1);
     cJSON *data = create ? (initial ? cJSON_Duplicate(initial, 1) : cJSON_CreateObject()) : snapshot(a);
     a2_view candidate = {0};
     const char *failure = NULL;
-    if (!defs || !data || !bounded(data) || (!list && !create) || (list && !merge_defs(defs, list))) {
+    if (!defs || !data || !bounded(data) || (!list && !create) || (list && !merge_defs(defs, list, cards))) {
         failure = "Invalid component definition or capacity exceeded";
         goto done;
     }
-    int built = a2_build(&a->cfg, defs, data, &candidate, error, cap);
+    int built = a2_build(a, defs, data, &candidate, error, cap);
     if (built < 0) {
         failure = "Invalid component graph, data binding or XML";
         goto done;
@@ -242,6 +251,7 @@ static const char *process(lvp_a2ui *a, cJSON *msg, char *error, size_t cap) {
     data = NULL;
     if (create) {
         strcpy(a->id, id);
+        a->cards = cards;
         a->send_model = cJSON_IsTrue(send);
     }
 done:

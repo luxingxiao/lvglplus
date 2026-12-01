@@ -40,6 +40,13 @@ lvp_result lvp_ui_bounds(lvp_ui *ui, uint32_t node, int32_t *x, int32_t *y, int3
    remain valid. On success old context subscriptions/adapters are destroyed; reattach app handlers. */
 lvp_result lvp_ui_replace(lvp_ui **ui, lvp_context **context, lvp_package **package, const uint8_t *bundle,
                           size_t length, char *error, size_t error_size);
+/* Mount pages inside a borrowed LVGL container. Destroy the view before deleting its parent.
+ * lvp_ui_present can subsequently replace or unmount this view atomically. */
+lvp_ui *lvp_ui_embed(lvp_context *context, void *parent);
+/* Borrow an adapter object by schema node ID until the view is replaced or destroyed. */
+void *lvp_ui_object(lvp_ui *ui, const char *id);
+/* Map a local PNG path to a firmware LVGL image descriptor. Both outlive all views. */
+lvp_result lvp_ui_register_image(const char *path, const void *descriptor);
 /* Canvas-free firmware path: attach to an application's initialized lv_display. */
 lvp_ui *lvp_ui_attach(lvp_context *context, void *lv_display);
 #ifdef __cplusplus

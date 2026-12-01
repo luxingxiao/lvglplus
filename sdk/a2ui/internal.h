@@ -10,7 +10,7 @@
 #define A2_ID 64
 typedef struct {
     char path[A2_PATH];
-    int numeric;
+    int numeric, min, max;
 } a2_binding;
 typedef struct {
     lvp_source *source;
@@ -20,6 +20,8 @@ typedef struct {
 } a2_view;
 struct lvp_a2ui {
     lvp_a2ui_config cfg;
+    lvp_a2ui_resources resources;
+    int cards;
     char id[A2_ID];
     int send_model, busy;
     cJSON *components, *data;
@@ -36,9 +38,9 @@ int a2_fields(const cJSON *o, const char *allowed);
 int a2_path(const char *path);
 const cJSON *a2_get(const cJSON *model, const char *path);
 int a2_put(cJSON **model, const char *path, const cJSON *value);
-int a2_component_ok(cJSON *c);
+int a2_component_ok(cJSON *c, int cards);
 void a2_release(a2_view *v);
 /* 1 complete, 0 forward reference, -1 invalid. */
-int a2_build(const lvp_a2ui_config *cfg, cJSON *defs, cJSON *data, a2_view *out, char *err, size_t cap);
+int a2_build(const lvp_a2ui *session, cJSON *defs, cJSON *data, a2_view *out, char *err, size_t cap);
 int a2_apply(const a2_view *v, const cJSON *data, int write);
 #endif
